@@ -221,6 +221,18 @@ struct ComparisonTests {
         #expect(lines[1] == "Close on Oct 17 100.00 (earliest available)")
     }
 
+    @Test func baselineLinesUseTheCurrentPriceDecimals() {
+        // Price below 0.01 (6 decimals), baselines above it: every line uses 6 decimals.
+        let below = Comparison.menuLines(quote: Self.quote(price: 0.0099, previousClose: 0.0101), period: .month,
+                                         state: .ready(Self.baseline(close: 0.0102)), locale: Self.enUS)
+        #expect(below == ["1M change -0.000300 (-2.94%)", "Close on Oct 17 0.010200",
+                          "Today -0.000200 (-1.98%)", "Prev close 0.010100"])
+        // Price above 0.01 (4 decimals), previous close below it: both use 4 decimals.
+        let above = Comparison.menuLines(quote: Self.quote(price: 0.0101, previousClose: 0.0099), period: .day,
+                                         state: .previousClose, locale: Self.enUS)
+        #expect(above == ["+0.0002 (+2.02%)", "Prev close 0.0099"])
+    }
+
     @Test func loadingAndFailedMenusStillShowToday() {
         let loading = Comparison.menuLines(quote: Self.quote(), period: .week, state: .loading, locale: Self.enUS)
         #expect(loading == ["1W change: loading…", "Today +5.00 (+4.00%)", "Prev close 125.00"])
