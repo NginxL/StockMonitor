@@ -221,16 +221,16 @@ enum Comparison {
     ///   and the previous close.
     static func menuLines(quote: Quote, period: ComparePeriod, state: BaselineState,
                           locale: Locale = .current) -> [String] {
-        let daily = "\(Formatting.change(quote.change, locale: locale)) (\(Formatting.percent(quote.changePercent)))"
-        let previousClose = "Prev close \(Formatting.price(quote.previousClose, locale: locale))"
+        let daily = "\(Formatting.change(quote.change, price: quote.price, locale: locale)) (\(Formatting.percent(quote.changePercent)))"
+        let previousClose = "Prev close \(Formatting.price(quote.previousClose, decimalsOf: quote.price, locale: locale))"
         let label = period.label
         switch state {
         case .previousClose:
             return [daily, previousClose]
         case .ready(let baseline):
-            let change = Formatting.change(quote.change(from: baseline.close), locale: locale)
+            let change = Formatting.change(quote.change(from: baseline.close), price: quote.price, locale: locale)
             let percent = Formatting.percent(quote.changePercent(from: baseline.close))
-            var close = "Close on \(day(baseline, locale: locale)) \(Formatting.price(baseline.close, locale: locale))"
+            var close = "Close on \(day(baseline, locale: locale)) \(Formatting.price(baseline.close, decimalsOf: quote.price, locale: locale))"
             if baseline.isEarliestAvailable { close += " (earliest available)" }
             return ["\(label) change \(change) (\(percent))", close, "Today \(daily)", previousClose]
         case .loading:
