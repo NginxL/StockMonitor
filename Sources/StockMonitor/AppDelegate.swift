@@ -3,7 +3,6 @@ import Network
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private enum Keys {
-        static let symbols = "symbols"
         static let showPercent = "showPercent"
         static let interval = "refreshInterval"
     }
@@ -38,13 +37,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let pathMonitor = NWPathMonitor()
     private var lastPathStatus: NWPath.Status?
 
+    /// Saved list, or an in-memory one under the `-symbols` launch argument (docs/adr/0007).
+    private lazy var symbolStore = SymbolStore(
+        defaults: defaults,
+        argumentDomain: defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+    )
     private var symbols: [String] {
-        get {
-            // An empty list falls back to the default so the app never runs with no menu bar item.
-            let stored = defaults.stringArray(forKey: Keys.symbols) ?? []
-            return stored.isEmpty ? ["BZ=F"] : stored
-        }
-        set { defaults.set(newValue, forKey: Keys.symbols) }
+        get { symbolStore.symbols }
+        set { symbolStore.symbols = newValue }
     }
     private var showPercent: Bool {
         get { defaults.bool(forKey: Keys.showPercent) }

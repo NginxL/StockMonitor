@@ -18,5 +18,5 @@ Store settings in `UserDefaults.standard` (domain `com.local.StockMonitor`) unde
 
 - No database, files, or migration code.
 - Settings can be inspected or reset from the terminal, for example `defaults read com.local.StockMonitor` or `defaults delete com.local.StockMonitor`.
-- Because UserDefaults reads the argument domain first, launching the binary with `-symbols '("AAPL","BTC-USD")'` overrides the list for one run, which helps with testing.
+- Launching the binary with `-symbols '("AAPL","BTC-USD")'` overrides the list for one run, which helps with testing. For that run the list lives in memory only (`SymbolStore`): Add Symbol, Remove, Move Left and Move Right change the menu bar but are never written to UserDefaults, so the saved `symbols` list is left as it was. Writing it would replace the user's real list, and because UserDefaults reads the argument domain first, the change would not even show. Other settings changed during such a run are still saved.
 - Removing the last symbol quits the app, because no menu would remain to add one back. Relaunching with an empty list restores the default `BZ=F`.
