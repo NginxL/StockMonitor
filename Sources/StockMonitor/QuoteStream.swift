@@ -14,15 +14,16 @@ struct StreamTick {
 ///
 /// Not every symbol streams (some futures never send ticks), so callers keep a
 /// polling fallback. The connection reconnects with exponential backoff after
-/// failures and immediately after the Mac wakes from sleep.
+/// failures and immediately after the Mac wakes from sleep. The rules for that,
+/// and for subscription changes, live in `StreamPolicy`; this class only owns
+/// the socket and the timers.
 final class QuoteStream {
     var onTick: ((StreamTick) -> Void)?
 
     private let url = URL(string: "wss://streamer.finance.yahoo.com/?version=2")!
     private let session = URLSession(configuration: .default)
     private var task: URLSessionWebSocketTask?
-    private var symbols: [String] = []
-    private var backoff: TimeInterval = 1
+    private var policy = StreamPolicy()
     private var reconnectWork: DispatchWorkItem?
     private var pingTimer: Timer?
     private var wakeObserver: NSObjectProtocol?
@@ -31,7 +32,7 @@ final class QuoteStream {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.backoff = 1
+            self?.policy.resetBackoff()
             self?.connect()
         }
     }
@@ -43,24 +44,21 @@ final class QuoteStream {
 
     /// Sets the full list of symbols to stream, (re)connecting as needed.
     func setSymbols(_ newSymbols: [String]) {
-        let old = Set(symbols)
-        symbols = newSymbols
+        let change = policy.setSymbols(newSymbols)
         guard let task, task.state == .running else { connect(); return }
-        let removed = old.subtracting(newSymbols)
-        if !removed.isEmpty { send(["unsubscribe": Array(removed)]) }
-        let added = Set(newSymbols).subtracting(old)
-        if !added.isEmpty { send(["subscribe": Array(added)]) }
+        if !change.unsubscribe.isEmpty { send(["unsubscribe": change.unsubscribe]) }
+        if !change.subscribe.isEmpty { send(["subscribe": change.subscribe]) }
     }
 
     // MARK: Connection
 
     private func connect() {
         disconnect()
-        guard !symbols.isEmpty else { return }
+        guard policy.shouldConnect else { return }
         let task = session.webSocketTask(with: url)
         self.task = task
         task.resume()
-        send(["subscribe": symbols])
+        send(["subscribe": policy.symbols])
         receive(on: task)
         pingTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self, weak task] _ in
             task?.sendPing { error in
@@ -72,6 +70,7 @@ final class QuoteStream {
     private func disconnect() {
         reconnectWork?.cancel()
         reconnectWork = nil
+        policy.reconnectCleared()
         pingTimer?.invalidate()
         pingTimer = nil
         task?.cancel(with: .goingAway, reason: nil)
@@ -80,14 +79,14 @@ final class QuoteStream {
 
     /// Reconnects after a delay, but only if `failed` is still the current task.
     private func scheduleReconnect(for failed: URLSessionWebSocketTask?) {
-        guard failed === task, reconnectWork == nil else { return }
+        guard let delay = policy.reconnectDelay(failedIsCurrent: failed === task) else { return }
         let work = DispatchWorkItem { [weak self] in
             self?.reconnectWork = nil
+            self?.policy.reconnectCleared()
             self?.connect()
         }
         reconnectWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + backoff, execute: work)
-        backoff = min(backoff * 2, 60)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func send(_ payload: [String: [String]]) {
@@ -103,7 +102,7 @@ final class QuoteStream {
                 guard let self, let task, task === self.task else { return }
                 switch result {
                 case .success(let message):
-                    self.backoff = 1
+                    self.policy.resetBackoff()
                     if case .string(let text) = message, let tick = Self.decode(text) {
                         self.onTick?(tick)
                     }
