@@ -100,6 +100,7 @@ struct StalenessTests {
         #expect(Staleness.errorSummary(URLError(.cannotFindHost)) == "host not found")
         #expect(Staleness.errorSummary(URLError(.badServerResponse)) == "network error \(URLError.Code.badServerResponse.rawValue)")
         #expect(Staleness.errorSummary(QuoteError.httpStatus(503)) == "HTTP 503")
+        #expect(Staleness.errorSummary(QuoteError.httpStatus(429)) == "rate limited")
         #expect(Staleness.errorSummary(QuoteError.notFound) == "symbol not found")
         #expect(Staleness.errorSummary(QuoteError.badResponse) == "no price in response")
     }

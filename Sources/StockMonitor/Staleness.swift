@@ -48,9 +48,14 @@ enum Staleness {
             .addingTimeInterval(recheckMargin)
     }
 
+    /// The summary of an HTTP 429 (too many requests) answer (docs/adr/0018).
+    static let rateLimitedSummary = "rate limited"
+
     /// A short description of why a poll failed, for the menu ("timeout", "offline", "HTTP 503").
     static func errorSummary(_ error: Error) -> String {
         switch error {
+        case QuoteError.httpStatus(429):
+            return rateLimitedSummary
         case QuoteError.notFound:
             return "symbol not found"
         case QuoteError.badResponse:

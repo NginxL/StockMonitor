@@ -108,6 +108,9 @@ struct TickerState {
     /// Baselines for periods other than 1D, fetched once per symbol, period and
     /// exchange day (docs/adr/0014).
     private var baselines = BaselineCache()
+    /// Pauses scheduled polls of every symbol after Yahoo answers HTTP 429
+    /// (issue #59, docs/adr/0018). Streaming is not affected.
+    private var backoff = PollBackoff()
 
     init(symbols: [String]) {
         for symbol in symbols { entries[symbol] = Entry() }
@@ -139,8 +142,12 @@ struct TickerState {
     /// last poll, because the stream already keeps its price fresh. `force`
     /// (Refresh Now, wake and network recovery) returns every tracked symbol
     /// (docs/adr/0005).
+    ///
+    /// After a poll got HTTP 429, no symbol is returned until the cool-down
+    /// ends, unless `force` is set (docs/adr/0018).
     func symbolsToPoll(now: Date, force: Bool) -> [String] {
-        entries.filter { _, entry in
+        if !force, backoff.isCoolingDown(at: now) { return [] }
+        return entries.filter { _, entry in
             guard !force, entry.isLive(at: now), let lastPoll = entry.lastPoll else { return true }
             return now.timeIntervalSince(lastPoll) >= TickerState.livePollInterval
         }.keys.sorted()
@@ -151,17 +158,29 @@ struct TickerState {
     /// While the symbol is live, its streamed price is fresher than the poll's:
     /// keep the streamed price and time and take only name, currency and
     /// previous close from the poll (docs/adr/0005).
+    ///
+    /// Also ends a rate-limit cool-down, unless the poll was sent before the
+    /// 429 that started it (docs/adr/0018).
     mutating func pollSucceeded(_ quote: Quote, at now: Date) {
         guard let entry = entries[quote.symbol] else { return }
+        backoff.pollSucceeded(startedAt: entry.lastPoll ?? now)
         let merged = entry.isLive(at: now) ? entry.quote.map { $0.withMetadata(from: quote) } : nil
         entries[quote.symbol]?.store(merged ?? quote, at: now)
     }
 
-    /// A poll failed with `error`, recorded as its short summary such as
-    /// "timeout". The last good quote, if any, stays on show.
-    mutating func pollFailed(_ symbol: String, error: Error) {
+    /// A poll failed at local time `now` with `error`, recorded as its short
+    /// summary such as "timeout". The last good quote, if any, stays on show.
+    /// HTTP 429 starts a cool-down for scheduled polls (docs/adr/0018).
+    mutating func pollFailed(_ symbol: String, error: Error, at now: Date) {
         guard entries[symbol] != nil else { return }
         entries[symbol]?.lastError = Staleness.errorSummary(error)
+        if case QuoteError.httpStatus(429) = error { backoff.rateLimited(at: now) }
+    }
+
+    /// When scheduled polls resume after HTTP 429, or `nil` when they are not
+    /// paused at `now` (docs/adr/0018).
+    func pollsPausedUntil(now: Date) -> Date? {
+        backoff.isCoolingDown(at: now) ? backoff.retryAt : nil
     }
 
     /// A stream tick arrived at local time `now`. It builds on the previous quote.
@@ -222,9 +241,13 @@ struct TickerState {
     func view(_ symbol: String, now: Date, pollInterval: TimeInterval, pollIntervalLabel: String,
               period: ComparePeriod, showPercent: Bool, locale: Locale = .current,
               formatTime: (Date) -> String = { $0.formatted(date: .omitted, time: .standard) }) -> View? {
-        guard let entry = entries[symbol] else { return nil }
+        guard var entry = entries[symbol] else { return nil }
         let priceText = entry.quote.map { Formatting.price($0.price, locale: locale) }
             ?? (entry.lastError != nil ? "err" : "…")
+        // A symbol whose last poll got 429 says when polling resumes (docs/adr/0018).
+        if entry.lastError == Staleness.rateLimitedSummary, let retryAt = pollsPausedUntil(now: now) {
+            entry.lastError = "\(Staleness.rateLimitedSummary), retrying at \(formatTime(retryAt))"
+        }
         let isLive = entry.isLive(at: now)
         let isStale = entry.quote != nil
             && Staleness.isStale(lastUpdate: entry.lastUpdate, isLive: isLive, pollInterval: pollInterval, now: now)
