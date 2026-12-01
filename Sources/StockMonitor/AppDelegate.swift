@@ -222,6 +222,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let remove = action("Remove \(sym)", #selector(removeSymbol(_:)))
         remove.representedObject = sym
         menu.addItem(remove)
+        for (title, direction, sel) in [("Move Left", SymbolOrder.Direction.left, #selector(moveLeft(_:))),
+                                        ("Move Right", .right, #selector(moveRight(_:)))] {
+            let move = action(title, sel)
+            move.representedObject = sym
+            // The menu enables any item with a target and action, so drop the
+            // action to disable it at the matching end of the list.
+            if !SymbolOrder.canMove(sym, direction, in: symbols) { move.action = nil }
+            menu.addItem(move)
+        }
 
         let pct = action("Show Percent Change", #selector(togglePercent))
         pct.state = showPercent ? .on : .off
@@ -292,12 +301,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         symbols.append(sym)
         // Use the quote from the check so the new item shows its price immediately.
         tickers.add(added.quote)
-        // Rebuild all items so menu bar order matches the list order.
+        rebuildStatusItems()
+        // The new quote may turn stale before any pending check fires.
+        scheduleStaleCheck()
+    }
+
+    /// Rebuilds all items so menu bar order matches the list order.
+    private func rebuildStatusItems() {
         items.values.forEach { NSStatusBar.system.removeStatusItem($0) }
         items.removeAll()
         syncStatusItems()
-        // The new quote may turn stale before any pending check fires.
-        scheduleStaleCheck()
+    }
+
+    @objc private func moveLeft(_ sender: NSMenuItem) { move(sender, .left) }
+    @objc private func moveRight(_ sender: NSMenuItem) { move(sender, .right) }
+
+    /// Moves the sender's symbol one place and rebuilds the items, the same
+    /// way adding a symbol does (issue #60). The stored list keeps the order.
+    private func move(_ sender: NSMenuItem, _ direction: SymbolOrder.Direction) {
+        guard let sym = sender.representedObject as? String,
+              let reordered = SymbolOrder.moving(sym, direction, in: symbols) else { return }
+        symbols = reordered
+        rebuildStatusItems()
     }
 
     @objc private func openInYahooFinance(_ sender: NSMenuItem) {
