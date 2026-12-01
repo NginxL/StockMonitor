@@ -156,6 +156,7 @@ Click any ticker in the menu bar to:
 - Refresh now (⌘R)
 - Add a symbol (⌘N), using any Yahoo Finance ticker such as `AAPL`, `BZ=F`, `BTC-USD`, or `^GSPC`. The ticker is checked with Yahoo first: an unknown one shows "Symbol not found" and a network problem shows its own message, and the dialog stays open so you can fix it or cancel
 - Remove the symbol
+- Move the ticker one place left or right in the menu bar with **Move Left** and **Move Right**. The order is kept across launches. Move Left is disabled for the leftmost ticker and Move Right for the rightmost
 - Toggle between point and percent change
 - Pick what the change is measured from under **Compare To** (see below)
 - See whether the symbol is streaming live or being polled
