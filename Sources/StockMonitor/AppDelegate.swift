@@ -25,7 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let stream = QuoteStream()
 
     // Recovery after sleep or network loss (issue #5). The stream reconnects on
-    // its own; this makes sure polled symbols catch up too.
+    // its own after wake, and on network return via `reconnectNow()` (issue #58);
+    // this makes sure polled symbols catch up too.
     private lazy var recoveryRefresh = RefreshTrigger { [weak self] in
         self?.refresh(force: true)
         self?.scheduleTimer()
@@ -77,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pathMonitor.pathUpdateHandler = { [weak self] path in
             guard let self else { return }
             if RefreshTrigger.connectionRestored(from: lastPathStatus, to: path.status) {
+                stream.reconnectNow()
                 recoveryRefresh.fire()
             }
             lastPathStatus = path.status

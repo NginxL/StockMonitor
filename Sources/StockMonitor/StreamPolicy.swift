@@ -61,10 +61,19 @@ struct StreamPolicy {
         isReconnectPending = false
     }
 
-    /// Called when a message arrives, and when the Mac wakes: the next failure
+    /// Called when a message arrives, and by `reconnectNow()`: the next failure
     /// waits the initial delay again.
     mutating func resetBackoff() {
         backoff = Self.initialBackoff
+    }
+
+    /// Called when the Mac wakes or the network comes back. Any wait from
+    /// failures while offline is dropped, so the caller should reconnect now
+    /// instead of waiting out a backoff of up to `maxBackoff`. Returns whether
+    /// to reconnect: only if there are symbols to stream.
+    mutating func reconnectNow() -> Bool {
+        resetBackoff()
+        return shouldConnect
     }
 
     private static func unique(_ list: [String]) -> [String] {
