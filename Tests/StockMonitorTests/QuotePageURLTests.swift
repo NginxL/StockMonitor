@@ -42,8 +42,14 @@ struct QuotePageURLTests {
         #expect(page.host == "finance.yahoo.com")
         #expect(page.query == nil)
         #expect(page.fragment == nil)
-        #expect(page.pathComponents.count == (symbol.isEmpty ? 2 : 3))
-        if !symbol.isEmpty { #expect(page.pathComponents.last == symbol) }
+        // Split the still-encoded path: some Foundation versions decode `%2F`
+        // before splitting `pathComponents`, which would hide the check.
+        let segments = (URLComponents(url: page, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? "")
+            .split(separator: "/", omittingEmptySubsequences: false)
+        #expect(segments.count == 3)
+        #expect(segments.first == "")
+        #expect(segments.dropFirst().first == "quote")
+        #expect(segments.last?.removingPercentEncoding == symbol)
     }
 
     @Test(arguments: edgeCaseSymbols)
