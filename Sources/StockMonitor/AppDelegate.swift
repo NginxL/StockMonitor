@@ -212,6 +212,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             view.menuLines.forEach { menu.addItem(disabled($0)) }
             menu.addItem(disabled(view.statusLine))
         }
+        let open = action("Open in Yahoo Finance", #selector(openInYahooFinance(_:)))
+        open.representedObject = sym
+        menu.addItem(open)
         menu.addItem(.separator())
 
         menu.addItem(action("Refresh Now", #selector(refreshNow), key: "r"))
@@ -295,6 +298,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         syncStatusItems()
         // The new quote may turn stale before any pending check fires.
         scheduleStaleCheck()
+    }
+
+    @objc private func openInYahooFinance(_ sender: NSMenuItem) {
+        guard let sym = sender.representedObject as? String else { return }
+        NSWorkspace.shared.open(QuoteService.quotePageURL(sym))
     }
 
     @objc private func removeSymbol(_ sender: NSMenuItem) {
