@@ -45,7 +45,7 @@ struct TickerStateTests {
 
     @Test func failedPollWithNoQuoteShowsErr() {
         var state = TickerState(symbols: ["BZ=F"])
-        state.pollFailed("BZ=F", error: URLError(.timedOut))
+        state.pollFailed("BZ=F", error: URLError(.timedOut), at: Self.now)
         let view = Self.view(state, "BZ=F")
         #expect(view?.priceText == "err")
         #expect(view?.lastError == "timeout")
@@ -54,7 +54,7 @@ struct TickerStateTests {
     @Test func failedPollKeepsLastGoodQuoteAndNextGoodDataClearsError() {
         var state = TickerState(symbols: ["BZ=F"])
         state.pollSucceeded(Self.quote(price: 92.16), at: Self.ago(60))
-        state.pollFailed("BZ=F", error: URLError(.notConnectedToInternet))
+        state.pollFailed("BZ=F", error: URLError(.notConnectedToInternet), at: Self.now)
 
         var view = Self.view(state, "BZ=F")
         #expect(view?.priceText == "92.16")
@@ -92,7 +92,7 @@ struct TickerStateTests {
         var state = TickerState(symbols: ["BZ=F", "AAPL"])
         state.remove("AAPL")
         state.pollSucceeded(Self.quote("AAPL", price: 230), at: Self.now)
-        state.pollFailed("AAPL", error: URLError(.timedOut))
+        state.pollFailed("AAPL", error: URLError(.timedOut), at: Self.now)
         #expect(Self.view(state, "AAPL") == nil)
 
         // Adding it again starts clean, from the new check's quote only.
@@ -265,7 +265,7 @@ struct TickerStateTests {
     @Test func symbolWithNoQuoteIsNeverStale() {
         var state = TickerState(symbols: ["BZ=F"])
         #expect(Self.view(state, "BZ=F", at: Self.now.addingTimeInterval(3600))?.isStale == false)
-        state.pollFailed("BZ=F", error: URLError(.timedOut))
+        state.pollFailed("BZ=F", error: URLError(.timedOut), at: Self.now)
         #expect(Self.view(state, "BZ=F", at: Self.now.addingTimeInterval(3600))?.isStale == false)
     }
 
@@ -286,7 +286,7 @@ struct TickerStateTests {
     @Test func failedPollDoesNotResetTheStaleClock() {
         var state = TickerState(symbols: ["BZ=F"])
         state.pollSucceeded(Self.quote(at: Self.ago(400)), at: Self.ago(400))
-        state.pollFailed("BZ=F", error: URLError(.notConnectedToInternet))
+        state.pollFailed("BZ=F", error: URLError(.notConnectedToInternet), at: Self.now)
         #expect(Self.view(state, "BZ=F")?.isStale == true)
         #expect(state.nextStaleRecheck(now: Self.now, pollInterval: 60) == nil)
     }
@@ -327,7 +327,7 @@ struct TickerStateTests {
     @Test func freshQuoteWithErrorLines() {
         var state = TickerState(symbols: ["BZ=F"])
         state.pollSucceeded(Self.quote(at: Self.ago(70)), at: Self.ago(70))
-        state.pollFailed("BZ=F", error: URLError(.timedOut))
+        state.pollFailed("BZ=F", error: URLError(.timedOut), at: Self.now)
         let view = Self.view(state, "BZ=F")
         #expect(view?.freshnessLines == ["Updated T-70", "Last error: timeout"])
         #expect(view?.tooltipLines == ["Brent Crude", "Updated T-70", "Last error: timeout"])
@@ -336,7 +336,7 @@ struct TickerStateTests {
     @Test func staleQuoteLines() {
         var state = TickerState(symbols: ["BZ=F"])
         state.pollSucceeded(Self.quote(at: Self.ago(900)), at: Self.ago(840))
-        state.pollFailed("BZ=F", error: URLError(.notConnectedToInternet))
+        state.pollFailed("BZ=F", error: URLError(.notConnectedToInternet), at: Self.now)
         let view = Self.view(state, "BZ=F")
         #expect(view?.isStale == true)
         #expect(view?.freshnessLines == ["Stale: last update T-840", "Last error: offline"])
@@ -359,7 +359,7 @@ struct TickerStateTests {
 
     @Test func failedSymbolLines() {
         var state = TickerState(symbols: ["BZ=F"])
-        state.pollFailed("BZ=F", error: QuoteError.httpStatus(503))
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(503), at: Self.now)
         let view = Self.view(state, "BZ=F")
         #expect(view?.noQuoteLine == "BZ=F: failed to load (HTTP 503)")
         #expect(view?.freshnessLines == [])
@@ -379,7 +379,7 @@ struct TickerStateTests {
         var state = TickerState(symbols: ["BZ=F"])
         #expect(Self.view(state, "BZ=F")?.menuTitle == nil)
         #expect(Self.view(state, "BZ=F")?.menuLines == ["BZ=F: loading…"])
-        state.pollFailed("BZ=F", error: QuoteError.httpStatus(503))
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(503), at: Self.now)
         #expect(Self.view(state, "BZ=F")?.menuLines == ["BZ=F: failed to load (HTTP 503)"])
     }
 
@@ -387,7 +387,7 @@ struct TickerStateTests {
 
     @Test func noRecheckWithoutQuotes() {
         var state = TickerState(symbols: ["BZ=F", "AAPL"])
-        state.pollFailed("BZ=F", error: URLError(.timedOut))
+        state.pollFailed("BZ=F", error: URLError(.timedOut), at: Self.now)
         #expect(state.nextStaleRecheck(now: Self.now, pollInterval: 60) == nil)
     }
 
@@ -396,7 +396,7 @@ struct TickerStateTests {
         state.pollSucceeded(Self.quote("BZ=F", at: Self.ago(10)), at: Self.ago(10))
         state.pollSucceeded(Self.quote("AAPL", at: Self.ago(200)), at: Self.ago(200))
         // MSFT has no quote, so it never turns stale.
-        state.pollFailed("MSFT", error: URLError(.timedOut))
+        state.pollFailed("MSFT", error: URLError(.timedOut), at: Self.now)
         // AAPL crosses the 5-minute threshold in 100 s, plus the 1 s margin.
         #expect(state.nextStaleRecheck(now: Self.now, pollInterval: 60) == Self.now.addingTimeInterval(101))
     }
@@ -566,9 +566,150 @@ struct TickerStateTests {
 
         // The late reply, success or failure, leaves no state behind.
         state.pollSucceeded(apple(price: 240, at: at(345)), at: at(345))
-        state.pollFailed("AAPL", error: URLError(.timedOut))
+        state.pollFailed("AAPL", error: URLError(.timedOut), at: Self.now)
         #expect(Self.view(state, "AAPL", at: at(345)) == nil)
         #expect(state.symbolsToPoll(now: at(345), force: true) == ["BZ=F"])
         #expect(state.nextStaleRecheck(now: at(345), pollInterval: 60) == nil)
+    }
+
+    // MARK: Rate limit cool-down (issue #59, docs/adr/0018)
+
+    static func later(_ seconds: TimeInterval) -> Date { now.addingTimeInterval(seconds) }
+
+    @Test func rateLimitPausesScheduledPollsUntilTheCooldownEnds() {
+        var state = TickerState(symbols: ["BZ=F", "AAPL"])
+        state.pollStarted("BZ=F", at: Self.now)
+        state.pollStarted("AAPL", at: Self.now)
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(1))
+        #expect(state.symbolsToPoll(now: Self.later(1), force: false) == [])
+        #expect(state.symbolsToPoll(now: Self.later(58), force: false) == [])
+        // The cool-down counts from when the failing burst was sent.
+        #expect(state.pollsPausedUntil(now: Self.later(58)) == Self.later(60))
+        #expect(state.symbolsToPoll(now: Self.later(60), force: false) == ["AAPL", "BZ=F"])
+        #expect(state.pollsPausedUntil(now: Self.later(60)) == nil)
+    }
+
+    @Test func pollsResumeAtTheTickTheMenuShows() {
+        var state = TickerState(symbols: ["BZ=F"])
+        state.pollStarted("BZ=F", at: Self.now)
+        // The 429 arrives after a network delay.
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(0.8))
+        #expect(Self.view(state, "BZ=F", at: Self.later(1))?.lastError == "rate limited, retrying at T60")
+        // The timer tick one minute after the burst fires a few milliseconds early.
+        #expect(state.symbolsToPoll(now: Self.later(59.995), force: false) == ["BZ=F"])
+    }
+
+    @Test func clockSetBackAfterARateLimitDoesNotStretchThePause() {
+        var state = TickerState(symbols: ["BZ=F"])
+        state.pollStarted("BZ=F", at: Self.now)
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.now)
+        let back = Self.later(-3600 + 70) // 70 s later, clock 1 h behind
+        #expect(state.symbolsToPoll(now: back, force: false) == ["BZ=F"])
+        #expect(state.pollsPausedUntil(now: back) == nil)
+    }
+
+    @Test func successfulRefreshNowAfterTheClockStepsBackEndsThePause() {
+        var state = TickerState(symbols: ["BZ=F"])
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.now)
+        let back = Self.later(-3600 + 70) // 70 s later, clock 1 h behind
+        state.pollStarted("BZ=F", at: back) // Refresh Now
+        state.pollSucceeded(Self.quote(at: back.addingTimeInterval(1)), at: back.addingTimeInterval(1))
+        #expect(state.pollsPausedUntil(now: back.addingTimeInterval(2)) == nil)
+    }
+
+    @Test func successFromTheSameBurstDoesNotResetTheSequenceAfterTheClockStepsBack() {
+        var state = TickerState(symbols: ["BZ=F", "AAPL"])
+        state.pollStarted("AAPL", at: Self.now)
+        state.pollStarted("BZ=F", at: Self.now)
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(1))
+        // The clock steps back 100 s, then AAPL's request from the same burst succeeds.
+        state.pollSucceeded(Self.quote("AAPL", at: Self.later(-100)), at: Self.later(-100))
+        // That success does not reset the sequence: the next 429 pauses for 2 minutes.
+        state.pollStarted("BZ=F", at: Self.later(-99))
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(-99))
+        #expect(state.pollsPausedUntil(now: Self.later(-99)) == Self.later(21))
+    }
+
+    @Test func otherErrorsDoNotPausePolls() {
+        var state = TickerState(symbols: ["BZ=F"])
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(503), at: Self.now)
+        state.pollFailed("BZ=F", error: URLError(.timedOut), at: Self.now)
+        #expect(state.symbolsToPoll(now: Self.now, force: false) == ["BZ=F"])
+    }
+
+    @Test func refreshNowSkipsTheCooldown() {
+        var state = TickerState(symbols: ["BZ=F", "AAPL"])
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.now)
+        #expect(state.symbolsToPoll(now: Self.later(1), force: true) == ["AAPL", "BZ=F"])
+    }
+
+    @Test func rateLimitsInARowPauseLonger() {
+        var state = TickerState(symbols: ["BZ=F"])
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.now)
+        state.pollStarted("BZ=F", at: Self.later(60))
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(61))
+        #expect(state.pollsPausedUntil(now: Self.later(61)) == Self.later(180))
+        #expect(state.symbolsToPoll(now: Self.later(178), force: false) == [])
+    }
+
+    @Test func successfulPollClearsTheCooldown() {
+        var state = TickerState(symbols: ["BZ=F", "AAPL"])
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.now)
+        // Refresh Now during the cool-down succeeds.
+        state.pollStarted("BZ=F", at: Self.later(10))
+        state.pollSucceeded(Self.quote(at: Self.later(11)), at: Self.later(11))
+        #expect(state.pollsPausedUntil(now: Self.later(12)) == nil)
+        #expect(state.symbolsToPoll(now: Self.later(12), force: false) == ["AAPL", "BZ=F"])
+        // The next 429 starts over at 1 minute.
+        state.pollStarted("BZ=F", at: Self.later(20))
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(20))
+        #expect(state.pollsPausedUntil(now: Self.later(20)) == Self.later(80))
+    }
+
+    @Test func successfulPollSentInTheSameBurstKeepsTheCooldown() {
+        var state = TickerState(symbols: ["BZ=F", "AAPL"])
+        state.pollStarted("BZ=F", at: Self.now)
+        state.pollStarted("AAPL", at: Self.now)
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(1))
+        state.pollSucceeded(Self.quote("AAPL", at: Self.later(2)), at: Self.later(2))
+        #expect(state.symbolsToPoll(now: Self.later(3), force: false) == [])
+    }
+
+    @Test func rateLimitedMenuLineSaysWhenPollingResumes() {
+        var state = TickerState(symbols: ["BZ=F"])
+        state.pollSucceeded(Self.quote(at: Self.ago(30)), at: Self.ago(30))
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.now)
+        var view = Self.view(state, "BZ=F")
+        #expect(view?.lastError == "rate limited, retrying at T60")
+        #expect(view?.freshnessLines.last == "Last error: rate limited, retrying at T60")
+        // Once the cool-down ends, only the reason stays until good data arrives.
+        view = Self.view(state, "BZ=F", at: Self.later(60))
+        #expect(view?.freshnessLines.last == "Last error: rate limited")
+    }
+
+    @Test func rateLimitedSymbolWithNoQuoteSaysWhenPollingResumes() {
+        var state = TickerState(symbols: ["BZ=F"])
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.now)
+        #expect(Self.view(state, "BZ=F")?.noQuoteLine == "BZ=F: failed to load (rate limited, retrying at T60)")
+    }
+
+    @Test func otherSymbolsMenusDoNotShowTheRateLimit() {
+        var state = TickerState(symbols: ["BZ=F", "AAPL"])
+        state.pollSucceeded(Self.quote("AAPL", at: Self.ago(30)), at: Self.ago(30))
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.now)
+        #expect(Self.view(state, "AAPL")?.lastError == nil)
+    }
+
+    @Test func streamingIsNotAffectedByTheCooldown() {
+        var state = TickerState(symbols: ["BZ=F"])
+        state.pollSucceeded(Self.quote(price: 92.16, at: Self.ago(30)), at: Self.ago(30))
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.now)
+        state.tickReceived(Self.tick(price: 93.5, at: Self.later(5)), at: Self.later(5))
+        let view = Self.view(state, "BZ=F", at: Self.later(6))
+        #expect(view?.priceText == "93.50")
+        #expect(view?.isLive == true)
+        #expect(view?.lastError == nil)
+        // The tick does not end the cool-down for polls.
+        #expect(state.pollsPausedUntil(now: Self.later(6)) == Self.later(60))
     }
 }

@@ -15,6 +15,8 @@ After the Mac wakes from sleep, or when the network connection comes back, the l
 
 If a symbol stops updating (no live stream and no successful poll for twice the polling interval, or 5 minutes, whichever is longer), its ticker turns gray as soon as that time passes and its menu shows "Stale: last update …" with the last error, such as "timeout" or "offline". It returns to normal with the next successful update.
 
+If Yahoo answers that the app sends too many requests (HTTP 429), scheduled polls pause for 1 minute, then 2, 4 and 8 minutes, and 15 minutes at most if Yahoo keeps refusing. The menu shows "Last error: rate limited, retrying at …". The next successful poll ends the pause, **Refresh Now** polls anyway, and streaming prices keep updating.
+
 ## Install
 
 Requirements: macOS 13 (Ventura) or later, on a Mac with Apple silicon or an Intel processor. Release builds are universal binaries, so the same download runs natively on both.

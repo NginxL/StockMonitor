@@ -189,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 } catch {
                     // Record the failure even when an older quote is still shown,
                     // so the menu can say why the price stopped updating.
-                    tickers.pollFailed(sym, error: error)
+                    tickers.pollFailed(sym, error: error, at: Date())
                 }
                 render(sym)
             }

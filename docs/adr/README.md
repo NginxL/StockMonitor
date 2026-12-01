@@ -21,5 +21,6 @@ This folder records the significant architecture decisions behind StockMonitor, 
 | [0015](0015-in-app-updates-with-sparkle.md) | In-app updates with Sparkle, hosted in this repository | Accepted |
 | [0016](0016-universal-binary-for-releases.md) | Universal binary for releases | Accepted |
 | [0017](0017-developer-id-signing-and-notarization.md) | Developer ID signing and notarization for releases | Accepted |
+| [0018](0018-back-off-polling-after-http-429.md) | Back off polling after HTTP 429 | Accepted |
 
 To add a decision, copy the structure of an existing record, use the next number, and add it to the table. When a decision is replaced, mark the old record "Superseded by NNNN" rather than deleting it.
