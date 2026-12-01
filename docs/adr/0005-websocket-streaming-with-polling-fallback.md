@@ -20,7 +20,7 @@ Testing on 2026-11-17 showed:
 
 Use both sources:
 
-- **Streaming** (`QuoteStream.swift`): one WebSocket for all symbols. It subscribes and unsubscribes as the symbol list changes. It decodes `PricingData` with a small hand-written protobuf reader (fields 1 `id`, 2 `price`, 3 `time`, 8 `changePercent`, 12 `change`, 16 `previousClose`) instead of adding a protobuf dependency. It reconnects with exponential backoff (1 s up to 60 s), reconnects at once after the Mac wakes, and sends a ping every 30 seconds to detect dead connections.
+- **Streaming** (`QuoteStream.swift`): one WebSocket for all symbols. It subscribes and unsubscribes as the symbol list changes. It decodes `PricingData` with a small hand-written protobuf reader (fields 1 `id`, 2 `price`, 3 `time`, 8 `changePercent`, 12 `change`, 16 `previousClose`) instead of adding a protobuf dependency. It reconnects with exponential backoff (1 s up to 60 s), reconnects at once after the Mac wakes or the network comes back (dropping any backoff), and sends a ping every 30 seconds to detect dead connections.
 - **Polling** (`QuoteService`): unchanged, and still the source of name, currency, and previous close.
 - A symbol is **live** if a tick arrived in the last 2 minutes. Live symbols are polled only every 5 minutes, to refresh metadata. Other symbols are polled at the user's interval. "Refresh Now" always polls every symbol.
 - When a poll result arrives for a live symbol, the app keeps the streamed price and takes only the metadata from the poll, so a slower poll never overwrites a newer tick. Out-of-order ticks are dropped.

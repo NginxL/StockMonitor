@@ -11,7 +11,7 @@ BZ=F
 
 Each symbol gets its own menu bar item, with a green or red badge for the daily change against the previous close, or for the change over a longer period that you pick per symbol. Prices stream live over Yahoo Finance's WebSocket when the symbol supports it, and fall back to polling Yahoo's chart endpoint when it does not.
 
-After the Mac wakes from sleep, or when the network connection comes back, every symbol is polled again within a few seconds, so prices that do not stream do not sit at their old value until the next scheduled poll.
+After the Mac wakes from sleep, or when the network connection comes back, the live stream reconnects right away instead of waiting out its retry delay (which grows to up to a minute while offline), and every symbol is polled again within a few seconds, so prices that do not stream do not sit at their old value until the next scheduled poll.
 
 If a symbol stops updating (no live stream and no successful poll for twice the polling interval, or 5 minutes, whichever is longer), its ticker turns gray as soon as that time passes and its menu shows "Stale: last update …" with the last error, such as "timeout" or "offline". It returns to normal with the next successful update.
 
