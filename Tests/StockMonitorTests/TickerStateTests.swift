@@ -582,10 +582,52 @@ struct TickerStateTests {
         state.pollStarted("AAPL", at: Self.now)
         state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(1))
         #expect(state.symbolsToPoll(now: Self.later(1), force: false) == [])
-        #expect(state.symbolsToPoll(now: Self.later(60), force: false) == [])
-        #expect(state.pollsPausedUntil(now: Self.later(60)) == Self.later(61))
-        #expect(state.symbolsToPoll(now: Self.later(61), force: false) == ["AAPL", "BZ=F"])
-        #expect(state.pollsPausedUntil(now: Self.later(61)) == nil)
+        #expect(state.symbolsToPoll(now: Self.later(58), force: false) == [])
+        // The cool-down counts from when the failing burst was sent.
+        #expect(state.pollsPausedUntil(now: Self.later(58)) == Self.later(60))
+        #expect(state.symbolsToPoll(now: Self.later(60), force: false) == ["AAPL", "BZ=F"])
+        #expect(state.pollsPausedUntil(now: Self.later(60)) == nil)
+    }
+
+    @Test func pollsResumeAtTheTickTheMenuShows() {
+        var state = TickerState(symbols: ["BZ=F"])
+        state.pollStarted("BZ=F", at: Self.now)
+        // The 429 arrives after a network delay.
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(0.8))
+        #expect(Self.view(state, "BZ=F", at: Self.later(1))?.lastError == "rate limited, retrying at T60")
+        // The timer tick one minute after the burst fires a few milliseconds early.
+        #expect(state.symbolsToPoll(now: Self.later(59.995), force: false) == ["BZ=F"])
+    }
+
+    @Test func clockSetBackAfterARateLimitDoesNotStretchThePause() {
+        var state = TickerState(symbols: ["BZ=F"])
+        state.pollStarted("BZ=F", at: Self.now)
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.now)
+        let back = Self.later(-3600 + 70) // 70 s later, clock 1 h behind
+        #expect(state.symbolsToPoll(now: back, force: false) == ["BZ=F"])
+        #expect(state.pollsPausedUntil(now: back) == nil)
+    }
+
+    @Test func successfulRefreshNowAfterTheClockStepsBackEndsThePause() {
+        var state = TickerState(symbols: ["BZ=F"])
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.now)
+        let back = Self.later(-3600 + 70) // 70 s later, clock 1 h behind
+        state.pollStarted("BZ=F", at: back) // Refresh Now
+        state.pollSucceeded(Self.quote(at: back.addingTimeInterval(1)), at: back.addingTimeInterval(1))
+        #expect(state.pollsPausedUntil(now: back.addingTimeInterval(2)) == nil)
+    }
+
+    @Test func successFromTheSameBurstDoesNotResetTheSequenceAfterTheClockStepsBack() {
+        var state = TickerState(symbols: ["BZ=F", "AAPL"])
+        state.pollStarted("AAPL", at: Self.now)
+        state.pollStarted("BZ=F", at: Self.now)
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(1))
+        // The clock steps back 100 s, then AAPL's request from the same burst succeeds.
+        state.pollSucceeded(Self.quote("AAPL", at: Self.later(-100)), at: Self.later(-100))
+        // That success does not reset the sequence: the next 429 pauses for 2 minutes.
+        state.pollStarted("BZ=F", at: Self.later(-99))
+        state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(-99))
+        #expect(state.pollsPausedUntil(now: Self.later(-99)) == Self.later(21))
     }
 
     @Test func otherErrorsDoNotPausePolls() {
@@ -606,8 +648,8 @@ struct TickerStateTests {
         state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.now)
         state.pollStarted("BZ=F", at: Self.later(60))
         state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(61))
-        #expect(state.pollsPausedUntil(now: Self.later(61)) == Self.later(181))
-        #expect(state.symbolsToPoll(now: Self.later(180), force: false) == [])
+        #expect(state.pollsPausedUntil(now: Self.later(61)) == Self.later(180))
+        #expect(state.symbolsToPoll(now: Self.later(178), force: false) == [])
     }
 
     @Test func successfulPollClearsTheCooldown() {
@@ -619,6 +661,7 @@ struct TickerStateTests {
         #expect(state.pollsPausedUntil(now: Self.later(12)) == nil)
         #expect(state.symbolsToPoll(now: Self.later(12), force: false) == ["AAPL", "BZ=F"])
         // The next 429 starts over at 1 minute.
+        state.pollStarted("BZ=F", at: Self.later(20))
         state.pollFailed("BZ=F", error: QuoteError.httpStatus(429), at: Self.later(20))
         #expect(state.pollsPausedUntil(now: Self.later(20)) == Self.later(80))
     }

@@ -90,6 +90,8 @@ struct TickerState {
         var lastTickTime: Date?
         /// When the last poll started, by the local clock.
         var lastPoll: Date?
+        /// The number of the last poll started, from `TickerState.pollsSent`.
+        var lastPollNumber: Int?
 
         /// Good data (a successful poll or an accepted tick) arrived at local time `now`.
         mutating func store(_ quote: Quote, at now: Date) {
@@ -111,6 +113,9 @@ struct TickerState {
     /// Pauses scheduled polls of every symbol after Yahoo answers HTTP 429
     /// (issue #59, docs/adr/0018). Streaming is not affected.
     private var backoff = PollBackoff()
+    /// How many polls have started. Numbers the polls, so the cool-down can
+    /// tell which ones were sent before a 429 without trusting the wall clock.
+    private var pollsSent = 0
 
     init(symbols: [String]) {
         for symbol in symbols { entries[symbol] = Entry() }
@@ -133,7 +138,9 @@ struct TickerState {
     /// A poll for the symbol started at local time `now`.
     mutating func pollStarted(_ symbol: String, at now: Date) {
         guard entries[symbol] != nil else { return }
+        pollsSent += 1
         entries[symbol]?.lastPoll = now
+        entries[symbol]?.lastPollNumber = pollsSent
     }
 
     /// The tracked symbols to poll at local time `now`, sorted by symbol.
@@ -163,7 +170,7 @@ struct TickerState {
     /// 429 that started it (docs/adr/0018).
     mutating func pollSucceeded(_ quote: Quote, at now: Date) {
         guard let entry = entries[quote.symbol] else { return }
-        backoff.pollSucceeded(startedAt: entry.lastPoll ?? now)
+        backoff.pollSucceeded(pollNumber: entry.lastPollNumber ?? pollsSent + 1)
         let merged = entry.isLive(at: now) ? entry.quote.map { $0.withMetadata(from: quote) } : nil
         entries[quote.symbol]?.store(merged ?? quote, at: now)
     }
@@ -172,9 +179,11 @@ struct TickerState {
     /// summary such as "timeout". The last good quote, if any, stays on show.
     /// HTTP 429 starts a cool-down for scheduled polls (docs/adr/0018).
     mutating func pollFailed(_ symbol: String, error: Error, at now: Date) {
-        guard entries[symbol] != nil else { return }
+        guard let entry = entries[symbol] else { return }
         entries[symbol]?.lastError = Staleness.errorSummary(error)
-        if case QuoteError.httpStatus(429) = error { backoff.rateLimited(at: now) }
+        if case QuoteError.httpStatus(429) = error {
+            backoff.rateLimited(sentAt: entry.lastPoll ?? now, at: now, lastPollSent: pollsSent)
+        }
     }
 
     /// When scheduled polls resume after HTTP 429, or `nil` when they are not
