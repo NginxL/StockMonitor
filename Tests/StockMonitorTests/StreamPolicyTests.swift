@@ -35,6 +35,23 @@ struct StreamPolicyTests {
         #expect(delays(1, on: &policy) == [1])
     }
 
+    @Test func backoffNeverExceedsSixtyAfterManyFailures() {
+        var policy = StreamPolicy()
+        _ = delays(200, on: &policy)
+        #expect(policy.reconnectDelay(failedIsCurrent: true) == 60)
+    }
+
+    @Test func resetWhileReconnectIsPendingKeepsItPendingAndRestartsAtOne() {
+        var policy = StreamPolicy()
+        _ = delays(1, on: &policy)
+        #expect(policy.reconnectDelay(failedIsCurrent: true) == 2)
+        policy.resetBackoff() // for example, the Mac woke during the wait
+        #expect(policy.isReconnectPending)
+        #expect(policy.reconnectDelay(failedIsCurrent: true) == nil)
+        policy.reconnectCleared()
+        #expect(policy.reconnectDelay(failedIsCurrent: true) == 1)
+    }
+
     // MARK: Which failures reconnect
 
     @Test func failureOfAnOlderConnectionIsIgnored() {
@@ -53,6 +70,14 @@ struct StreamPolicyTests {
         #expect(policy.reconnectDelay(failedIsCurrent: true) == nil)
         policy.reconnectCleared()
         #expect(policy.reconnectDelay(failedIsCurrent: true) == 2)
+    }
+
+    @Test func olderConnectionFailureWhileReconnectIsPendingChangesNothing() {
+        var policy = StreamPolicy()
+        #expect(policy.reconnectDelay(failedIsCurrent: true) == 1)
+        #expect(policy.reconnectDelay(failedIsCurrent: false) == nil)
+        #expect(policy.isReconnectPending)
+        #expect(policy.backoff == 2)
     }
 
     // MARK: Subscriptions
@@ -95,5 +120,24 @@ struct StreamPolicyTests {
         var policy = StreamPolicy()
         let change = policy.setSymbols(["AAPL", "AAPL"])
         #expect(change.subscribe == ["AAPL"])
+    }
+
+    @Test func sameSymbolsAgainChangeNoSubscriptions() {
+        var policy = StreamPolicy()
+        _ = policy.setSymbols(["BTC-USD", "ES=F"])
+        #expect(policy.setSymbols(["BTC-USD", "ES=F"]).isEmpty)
+    }
+
+    @Test func removedThenReAddedSymbolIsSubscribedAgain() {
+        var policy = StreamPolicy()
+        _ = policy.setSymbols(["BTC-USD", "ETH-USD"])
+        #expect(policy.setSymbols(["BTC-USD"]) == .init(subscribe: [], unsubscribe: ["ETH-USD"]))
+        #expect(policy.setSymbols(["BTC-USD", "ETH-USD"]) == .init(subscribe: ["ETH-USD"], unsubscribe: []))
+    }
+
+    @Test func duplicateInPreviousSymbolsIsUnsubscribedOnce() {
+        var policy = StreamPolicy()
+        _ = policy.setSymbols(["AAPL", "AAPL", "BZ=F"])
+        #expect(policy.setSymbols(["BZ=F"]).unsubscribe == ["AAPL"])
     }
 }
