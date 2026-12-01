@@ -29,4 +29,4 @@ A status item's button can show either an attributed title or an image. An attri
 - The look is fully under our control and matches the reference apps.
 - Many symbols take a lot of menu bar space. macOS hides items that do not fit, especially on notched displays.
 - Layout constants live in `TickerImage.swift`. Changing fonts or sizes needs a visual check in both light and dark menu bars.
-- Adding a symbol rebuilds all items so their order matches the list.
+- Adding or moving a symbol (Move Left, Move Right) rebuilds all items so their order matches the list.
