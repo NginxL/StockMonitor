@@ -46,8 +46,18 @@ enum QuoteService {
 
     /// The chart endpoint URL for daily bars over `range`.
     static func chartURL(_ symbol: String, range: String) -> URL {
-        let encoded = symbol.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "=^/"))) ?? symbol
-        return URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/\(encoded)?interval=1d&range=\(range)")!
+        URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/\(pathEncoded(symbol))?interval=1d&range=\(range)")!
+    }
+
+    /// The symbol's quote page on the Yahoo Finance website (issue #57).
+    static func quotePageURL(_ symbol: String) -> URL {
+        URL(string: "https://finance.yahoo.com/quote/\(pathEncoded(symbol))")!
+    }
+
+    /// `symbol` as a single URL path segment. `=`, `^` and `/` are encoded too,
+    /// so `BZ=F` becomes `BZ%3DF` and `^GSPC` becomes `%5EGSPC`.
+    private static func pathEncoded(_ symbol: String) -> String {
+        symbol.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "=^/"))) ?? symbol
     }
 
     private static func get(_ url: URL) async throws -> (Data, Int) {

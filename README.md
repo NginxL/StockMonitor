@@ -150,6 +150,7 @@ Once releases are notarized, keep the secrets set. Going back to ad-hoc releases
 Click any ticker in the menu bar to:
 
 - See the full name, price, change, previous close, and last update time, plus the last error when a poll failed
+- Open the symbol's quote page on Yahoo Finance in your default browser, for charts and news
 - Refresh now (⌘R)
 - Add a symbol (⌘N), using any Yahoo Finance ticker such as `AAPL`, `BZ=F`, `BTC-USD`, or `^GSPC`. The ticker is checked with Yahoo first: an unknown one shows "Symbol not found" and a network problem shows its own message, and the dialog stays open so you can fix it or cancel
 - Remove the symbol
