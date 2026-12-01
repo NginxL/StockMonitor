@@ -26,4 +26,31 @@ struct QuotePageURLTests {
     @Test func keepsASlashInsideTheSymbolSegment() {
         #expect(QuoteService.quotePageURL("A/B").absoluteString == "https://finance.yahoo.com/quote/A%2FB")
     }
+
+    /// Unusual symbols, including characters that could break out of the path
+    /// (`/`, `?`, `#`, `%`, space) and non-ASCII. Each one must stay a single
+    /// path segment on finance.yahoo.com, with no query or fragment.
+    static let edgeCaseSymbols = [
+        "AAPL", "BZ=F", "^GSPC", "BTC-USD", "BRK.B", "A/B", "A B", "X?Y", "X#Y",
+        "A&B", "100%", "ÄBC", "", "ES=F", "EURUSD=X", "^N225", "0700.HK",
+    ]
+
+    @Test(arguments: edgeCaseSymbols)
+    func keepsTheSymbolInOnePathSegment(symbol: String) {
+        let page = QuoteService.quotePageURL(symbol)
+        #expect(page.scheme == "https")
+        #expect(page.host == "finance.yahoo.com")
+        #expect(page.query == nil)
+        #expect(page.fragment == nil)
+        #expect(page.pathComponents.count == (symbol.isEmpty ? 2 : 3))
+        if !symbol.isEmpty { #expect(page.pathComponents.last == symbol) }
+    }
+
+    @Test(arguments: edgeCaseSymbols)
+    func chartURLUsesTheSameEncodingAsTheQuotePage(symbol: String) {
+        let encoded = String(QuoteService.quotePageURL(symbol).absoluteString.dropFirst("https://finance.yahoo.com/quote/".count))
+        let chart = QuoteService.chartURL(symbol, range: "5d")
+        #expect(chart.absoluteString == "https://query1.finance.yahoo.com/v8/finance/chart/\(encoded)?interval=1d&range=5d")
+        #expect(chart.query == "interval=1d&range=5d")
+    }
 }
