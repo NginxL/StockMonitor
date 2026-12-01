@@ -14,7 +14,8 @@ struct StreamTick {
 ///
 /// Not every symbol streams (some futures never send ticks), so callers keep a
 /// polling fallback. The connection reconnects with exponential backoff after
-/// failures and immediately after the Mac wakes from sleep. The rules for that,
+/// failures, and immediately after the Mac wakes from sleep or the network
+/// comes back (`reconnectNow()`). The rules for that,
 /// and for subscription changes, live in `StreamPolicy`; this class only owns
 /// the socket and the timers.
 final class QuoteStream {
@@ -31,10 +32,7 @@ final class QuoteStream {
     init() {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            self?.policy.resetBackoff()
-            self?.connect()
-        }
+        ) { [weak self] _ in self?.reconnectNow() }
     }
 
     deinit {
@@ -48,6 +46,16 @@ final class QuoteStream {
         guard let task, task.state == .running else { connect(); return }
         if !change.unsubscribe.isEmpty { send(["unsubscribe": change.unsubscribe]) }
         if !change.subscribe.isEmpty { send(["subscribe": change.subscribe]) }
+    }
+
+    /// Drops any backoff and reconnects at once, replacing the current
+    /// connection. Called after the Mac wakes and when the network comes back,
+    /// so streaming resumes in seconds instead of after a wait of up to 60 s.
+    /// A pending reconnect is cancelled, and failures of the replaced
+    /// connection are ignored, so this never leads to two connections.
+    func reconnectNow() {
+        guard policy.reconnectNow() else { return }
+        connect()
     }
 
     // MARK: Connection

@@ -52,6 +52,56 @@ struct StreamPolicyTests {
         #expect(policy.reconnectDelay(failedIsCurrent: true) == 1)
     }
 
+    // MARK: Reconnect now (wake, network back)
+
+    @Test func networkBackAfterLongOutageReconnectsAtOnceWithInitialBackoff() {
+        var policy = StreamPolicy()
+        _ = policy.setSymbols(["BTC-USD"])
+        _ = delays(10, on: &policy) // offline for over two minutes
+        #expect(policy.backoff == 60)
+        let reconnect = policy.reconnectNow()
+        #expect(reconnect)
+        #expect(policy.backoff == 1)
+        // If the network is not quite ready yet, the next retry is quick too.
+        #expect(delays(2, on: &policy) == [1, 2])
+    }
+
+    @Test func reconnectNowWithNoSymbolsDoesNotConnect() {
+        var policy = StreamPolicy()
+        _ = delays(3, on: &policy)
+        let reconnect = policy.reconnectNow()
+        #expect(!reconnect)
+        #expect(policy.backoff == 1)
+    }
+
+    @Test func reconnectNowWhileReconnectIsPendingLeavesItToTheNewConnection() {
+        var policy = StreamPolicy()
+        _ = policy.setSymbols(["BTC-USD"])
+        _ = delays(5, on: &policy)
+        #expect(policy.reconnectDelay(failedIsCurrent: true) == 32)
+        let reconnect = policy.reconnectNow()
+        #expect(reconnect)
+        // Connecting cancels the pending 32 s reconnect.
+        policy.reconnectCleared()
+        #expect(!policy.isReconnectPending)
+        // The replaced connection failing afterwards changes nothing.
+        #expect(policy.reconnectDelay(failedIsCurrent: false) == nil)
+        #expect(policy.reconnectDelay(failedIsCurrent: true) == 1)
+    }
+
+    @Test func wakeAndNetworkBackInQuickSuccessionStillStartAtOne() {
+        var policy = StreamPolicy()
+        _ = policy.setSymbols(["BTC-USD"])
+        _ = delays(8, on: &policy)
+        let afterWake = policy.reconnectNow() // the Mac woke
+        #expect(afterWake)
+        policy.reconnectCleared()
+        let afterNetwork = policy.reconnectNow() // then Wi-Fi joined
+        #expect(afterNetwork)
+        policy.reconnectCleared()
+        #expect(delays(1, on: &policy) == [1])
+    }
+
     // MARK: Which failures reconnect
 
     @Test func failureOfAnOlderConnectionIsIgnored() {
