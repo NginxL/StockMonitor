@@ -240,7 +240,7 @@ struct TickerState {
         let badge = entry.quote.map { quote in
             let values = Comparison.badge(quote: quote, state: baselineState)
             return Badge(text: showPercent ? Formatting.percent(values.percent)
-                                           : Formatting.change(values.change, locale: locale),
+                                           : Formatting.change(values.change, price: quote.price, locale: locale),
                          change: values.change, percent: values.percent, isUp: values.change >= 0,
                          periodLabel: values.periodLabel)
         }
